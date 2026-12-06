@@ -14,6 +14,7 @@ from torch.utils.data import DataLoader
 from .data import SCHEMA_VERSION, EpisodeDataset, Normalizer, load_episode, manifest_digest, read_manifest
 from .losses import pretrain_loss
 from .models import FrozenProbe, ModelConfig, TactSpace
+from .monitoring import TrainingMonitor
 
 
 def seed_all(seed):
@@ -63,6 +64,11 @@ def make_loader(dataset, cfg, shuffle=False, contrastive=False):
         raise ValueError("Contrastive loader needs at least two samples")
     # Avoid singleton tails in train AND validation. Documented in metrics.
     drop = contrastive and len(dataset) % batch == 1
+    if contrastive and not shuffle and cfg.get("loss", {}).get("positive_mode") == "paired":
+        # Fixed mixed validation batches: consecutive windows are often all
+        # overlapping/background. Keep this exact order across epochs.
+        order = torch.randperm(len(dataset), generator=torch.Generator().manual_seed(cfg.get("seed", 7))).tolist()
+        return DataLoader(dataset, batch_size=batch, sampler=order, num_workers=0, drop_last=drop)
     return DataLoader(dataset, batch_size=batch, shuffle=shuffle,
                       num_workers=0, drop_last=drop)
 
@@ -74,10 +80,19 @@ def dataset(manifest, split, mc, norm, cfg, paired, task="depth"):
 
 def pretrain(manifest_path, config_path, out, device="auto"):
     cfg = json.loads(Path(config_path).read_text(encoding="utf-8"))
+    # Persist the effective rule so new checkpoints remain distinguishable from
+    # the original paired-InfoNCE run, whose config did not contain this flag.
+    if cfg.get("loss", {}).get("positive_mode") == "paired":
+        cfg["loss"].setdefault("exclude_identical_inputs", True)
     seed_all(cfg.get("seed", 7))
     device = device_for(device)
     mc = ModelConfig(**cfg["model"])
     m = read_manifest(manifest_path)
+    if (cfg.get("loss", {}).get("alignment", "infonce") == "infonce" and
+            cfg.get("loss", {}).get("positive_mode", "stimulus") != "paired"):
+        for row in m["episodes"]:
+            if row["split"].startswith("align") and load_episode(row["resolved_path"])["metadata"].get("stimulus_id_basis") == "session_group_only":
+                raise ValueError("Session groups are not stimulus labels; use loss.positive_mode=paired for recorded-pair InfoNCE")
     train_episodes = [load_episode(r["resolved_path"]) for r in m["episodes"] if r["split"] == "align_train"]
     norm = Normalizer.fit(train_episodes)
     loaders = {split: make_loader(dataset(m, split, mc, norm, cfg, True), cfg,
@@ -91,51 +106,54 @@ def pretrain(manifest_path, config_path, out, device="auto"):
     epochs = int(cfg.get("epochs", 100))
     if epochs < 1:
         raise ValueError("epochs must be positive")
-    for epoch in range(epochs):
-        row = {"epoch": epoch + 1}
-        for split, loader in loaders.items():
-            train = split == "align_train"
-            model.train(train)
-            totals, count = {}, 0
-            zs = {"real": [], "sim": []}
-            for batch in loader:
-                batch = to_device(batch, device)
-                with torch.set_grad_enabled(train):
-                    z, decoded = model(batch)
-                    loss, metrics = pretrain_loss(batch, z, decoded, **cfg.get("loss", {}))
-                    if not torch.isfinite(loss):
-                        raise FloatingPointError("Nonfinite pretraining loss")
-                    if train:
-                        opt.zero_grad(set_to_none=True)
-                        loss.backward()
-                        nn.utils.clip_grad_norm_(model.parameters(), cfg.get("grad_clip", 1.0), error_if_nonfinite=True)
-                        opt.step()
-                size = len(batch["sim"])
-                count += size
-                for key, value in metrics.items():
-                    totals[key] = totals.get(key, 0) + value.detach().item() * size
+    with TrainingMonitor(out, cfg) as monitor:
+        for epoch in range(epochs):
+            row = {"epoch": epoch + 1}
+            for split, loader in loaders.items():
+                train = split == "align_train"
+                model.train(train)
+                totals, count = {}, 0
+                zs = {"real": [], "sim": []}
+                for batch in loader:
+                    batch = to_device(batch, device)
+                    with torch.set_grad_enabled(train):
+                        z, decoded = model(batch)
+                        loss, metrics = pretrain_loss(batch, z, decoded, **cfg.get("loss", {}))
+                        if not torch.isfinite(loss):
+                            raise FloatingPointError("Nonfinite pretraining loss")
+                        if train:
+                            opt.zero_grad(set_to_none=True)
+                            loss.backward()
+                            nn.utils.clip_grad_norm_(model.parameters(), cfg.get("grad_clip", 1.0), error_if_nonfinite=True)
+                            opt.step()
+                    size = len(batch["sim"])
+                    count += size
+                    for key, value in metrics.items():
+                        totals[key] = totals.get(key, 0) + value.detach().item() * size
+                    monitor.batch(split, metrics)
+                    if not train:
+                        for domain in zs:
+                            zs[domain].append(z[domain].detach().cpu())
+                row[split] = {key: value / count for key, value in totals.items()}
+                row[split]["evaluated_windows"] = count
                 if not train:
-                    for domain in zs:
-                        zs[domain].append(z[domain].detach().cpu())
-            row[split] = {key: value / count for key, value in totals.items()}
-            row[split]["evaluated_windows"] = count
-            if not train:
-                row[split]["latent_std"] = {k: torch.cat(v).std(0, unbiased=False).mean().item() for k, v in zs.items()}
-                row[split]["paired_cosine"] = (torch.cat(zs["real"]) * torch.cat(zs["sim"])).sum(-1).mean().item()
-        history.append(row)
-        state = dict(stage="alignment", schema_version=SCHEMA_VERSION, model_config=asdict(mc), model=model.state_dict(),
-                     normalization=norm.stats, config=cfg, epoch=epoch + 1,
-                     optimizer=opt.state_dict(), manifest_sha256=manifest_digest(manifest_path),
-                     geometry_id=train_episodes[0]["metadata"]["geometry_id"],
-                     geometry=torch.from_numpy(train_episodes[0]["geometry"]),
-                     source_groups=[e["metadata"]["group_id"] for e in train_episodes],
-                     torch_version=str(torch.__version__), device=str(device))
-        save_checkpoint(out / "last.pt", **state)
-        if row["align_val"]["total"] < best:
-            best = row["align_val"]["total"]
-            save_checkpoint(out / "best.pt", **state)
-        (out / "metrics.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
-        print(f"alignment epoch={epoch+1} train={row['align_train']['total']:.4f} val={row['align_val']['total']:.4f}", flush=True)
+                    row[split]["latent_std"] = {k: torch.cat(v).std(0, unbiased=False).mean().item() for k, v in zs.items()}
+                    row[split]["paired_cosine"] = (torch.cat(zs["real"]) * torch.cat(zs["sim"])).sum(-1).mean().item()
+                monitor.epoch(split, row[split], epoch + 1)
+            history.append(row)
+            state = dict(stage="alignment", schema_version=SCHEMA_VERSION, model_config=asdict(mc), model=model.state_dict(),
+                         normalization=norm.stats, config=cfg, epoch=epoch + 1,
+                         optimizer=opt.state_dict(), manifest_sha256=manifest_digest(manifest_path),
+                         geometry_id=train_episodes[0]["metadata"]["geometry_id"],
+                         geometry=torch.from_numpy(train_episodes[0]["geometry"]),
+                         source_groups=[e["metadata"]["group_id"] for e in train_episodes],
+                         torch_version=str(torch.__version__), device=str(device))
+            save_checkpoint(out / "last.pt", **state)
+            if row["align_val"]["total"] < best:
+                best = row["align_val"]["total"]
+                save_checkpoint(out / "best.pt", **state)
+            (out / "metrics.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
+            print(f"alignment epoch={epoch+1} train={row['align_train']['total']:.4f} val={row['align_val']['total']:.4f}", flush=True)
     return history
 
 
@@ -185,8 +203,12 @@ def train_probe(manifest_path, pretrained, config_path, out, device="auto"):
     probe = FrozenProbe(encoder, outputs, cfg.get("hidden", 128)).to(device)
     frozen = {k: v.detach().cpu().clone() for k, v in encoder.state_dict().items()}
     opt = torch.optim.AdamW(probe.head.parameters(), lr=cfg.get("lr", 1e-3), weight_decay=cfg.get("weight_decay", 1e-4))
+    train_split = cfg.get("train_split", "downstream_train")
+    val_split = cfg.get("val_split", "downstream_val")
+    if train_split == val_split:
+        raise ValueError("Downstream train and validation splits must differ")
     loaders = {s: make_loader(dataset(m, s, encoder.config, norm, cfg, False, task), cfg,
-                              s == "downstream_train") for s in ("downstream_train", "downstream_val")}
+                              s == train_split) for s in (train_split, val_split)}
     out = output_directory(out)
     (out / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     history, best = [], float("inf")
@@ -196,7 +218,7 @@ def train_probe(manifest_path, pretrained, config_path, out, device="auto"):
     for epoch in range(epochs):
         row = {"epoch": epoch + 1}
         for split, loader in loaders.items():
-            train = split == "downstream_train"
+            train = split == train_split
             probe.train(train)
             total, count = 0, 0
             for batch in loader:
@@ -224,11 +246,11 @@ def train_probe(manifest_path, pretrained, config_path, out, device="auto"):
                      outputs=outputs, task=task, config=cfg, epoch=epoch + 1,
                      optimizer=opt.state_dict(), encoders_unchanged=True)
         save_checkpoint(out / "last.pt", **state)
-        if row["downstream_val"] < best:
-            best = row["downstream_val"]
+        if row[val_split] < best:
+            best = row[val_split]
             save_checkpoint(out / "best.pt", **state)
         (out / "metrics.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
-        print(f"probe epoch={epoch+1} train={row['downstream_train']:.4f} val={row['downstream_val']:.4f}", flush=True)
+        print(f"probe epoch={epoch+1} train={row[train_split]:.4f} val={row[val_split]:.4f}", flush=True)
     return history
 
 

@@ -1,0 +1,168 @@
+{
+  "schema_version": 2,
+  "dataset_id": "id3_latest4_20261202_statepairs_v1",
+  "pairing": "state_pseudopair_current_previous_joint_pose",
+  "source_manifest": "/home/joe/TacDex/configs/experiments/id3_latest4_pretrain_v1/manifest.json",
+  "episodes": [
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T020412Z_521de363/episode_0001_1464b708.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T020412Z_521de363/episode_0002_f43aafe1.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T020412Z_521de363/episode_0003_3871b45a.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T020412Z_521de363/episode_0004_2bc6bad4.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T020412Z_521de363/episode_0005_83318c0f.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T020412Z_521de363/episode_0006_860acd3f.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T020412Z_521de363/episode_0007_9f14e22b.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T020412Z_521de363/episode_0008_7515b29c.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T020412Z_521de363/episode_0009_34f4b75c.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T020412Z_521de363/episode_0010_be81824d.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021414Z_042f37a5/episode_0001_8ac077b2.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021414Z_042f37a5/episode_0002_430a1f39.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021414Z_042f37a5/episode_0003_f381f497.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021414Z_042f37a5/episode_0004_a370d597.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021414Z_042f37a5/episode_0005_6ad9bd0f.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021414Z_042f37a5/episode_0006_9ec39514.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021414Z_042f37a5/episode_0007_eb7b010d.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021414Z_042f37a5/episode_0008_f8c4bdb5.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021414Z_042f37a5/episode_0009_1f362d8a.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021414Z_042f37a5/episode_0010_6f8df85d.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021855Z_45689566/episode_0001_311f905d.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021855Z_45689566/episode_0002_a15cf766.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021855Z_45689566/episode_0003_96a6ae9a.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021855Z_45689566/episode_0004_bb4c2600.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021855Z_45689566/episode_0005_9c1c2846.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021855Z_45689566/episode_0006_3187e0db.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021855Z_45689566/episode_0007_da40f675.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021855Z_45689566/episode_0008_20579b83.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021855Z_45689566/episode_0009_5211c02f.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T021855Z_45689566/episode_0010_e87869be.npz",
+      "split": "align_train"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T022328Z_3c359e56/episode_0001_53a174ac.npz",
+      "split": "align_val"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T022328Z_3c359e56/episode_0002_ecf882d8.npz",
+      "split": "align_val"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T022328Z_3c359e56/episode_0003_3e3b8a91.npz",
+      "split": "align_val"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T022328Z_3c359e56/episode_0004_f5aaa2ae.npz",
+      "split": "align_val"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T022328Z_3c359e56/episode_0005_09c85cc6.npz",
+      "split": "align_val"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T022328Z_3c359e56/episode_0006_ae8785bb.npz",
+      "split": "align_val"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T022328Z_3c359e56/episode_0007_8fcd0cf3.npz",
+      "split": "align_val"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T022328Z_3c359e56/episode_0008_e5af5ece.npz",
+      "split": "align_val"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T022328Z_3c359e56/episode_0009_12d26e61.npz",
+      "split": "align_val"
+    },
+    {
+      "path": "../../../data/datasets/id3_latest4_20261202_statepairs_v1/episodes/session_20261118T022328Z_3c359e56/episode_0010_d12eb7ab.npz",
+      "split": "align_val"
+    }
+  ]
+}

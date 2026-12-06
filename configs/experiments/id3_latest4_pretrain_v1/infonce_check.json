@@ -1,0 +1,76 @@
+{
+  "passed": true,
+  "training_started": false,
+  "optimizer_steps": 0,
+  "weights_saved": false,
+  "scope": "One seeded loader pass plus one no-grad random-model forward per split; not training performance",
+  "config_sha256": "2b7fc8fc7f4f6a4433ec25c68c47b1b44b0f5cbc40a08d0dcb54a6154548c1ce",
+  "manifest_sha256": "51e39801427057a139945934e56a105194b6222dad384455c769897a92aea86d",
+  "loss_config": {
+    "align_weight": 1.0,
+    "recon_weight": 1.0,
+    "force_weight": 1.0,
+    "temperature": 0.1,
+    "alignment": "infonce",
+    "cross_reconstruction": true,
+    "positive_mode": "paired",
+    "exclude_overlapping_windows": true,
+    "exclude_background_pairs": true
+  },
+  "splits": {
+    "align_train": {
+      "samples": 5113,
+      "batches": 160,
+      "eligible_anchors": 5113,
+      "eligible_anchor_fraction": 1.0,
+      "mean_negatives": 13.487189516917661,
+      "batches_without_negatives": 0,
+      "forward_metrics": {
+        "total": 3.1654534339904785,
+        "alignment": 2.25917911529541,
+        "reconstruction": 0.9062741994857788,
+        "alignment_anchor_fraction": 1.0,
+        "alignment_negative_count": 10.6875,
+        "real_to_real": 1.07871413230896,
+        "real_to_sim": 0.7328436374664307,
+        "sim_to_real": 1.0782607793807983,
+        "sim_to_sim": 0.7352780103683472,
+        "real_to_real_taxels": 1.119925618171692,
+        "real_to_real_force": 1.037502646446228,
+        "real_to_sim_taxels": 0.7663546204566956,
+        "real_to_sim_force": 0.6993327140808105,
+        "sim_to_real_taxels": 1.1200437545776367,
+        "sim_to_real_force": 1.03647780418396,
+        "sim_to_sim_taxels": 0.7665339112281799,
+        "sim_to_sim_force": 0.7040221691131592
+      }
+    },
+    "align_val": {
+      "samples": 1566,
+      "batches": 49,
+      "eligible_anchors": 1566,
+      "eligible_anchor_fraction": 1.0,
+      "mean_negatives": 13.641123882503193,
+      "batches_without_negatives": 0,
+      "forward_metrics": {
+        "total": 2.7309532165527344,
+        "alignment": 2.241973400115967,
+        "reconstruction": 0.48897987604141235,
+        "alignment_anchor_fraction": 1.0,
+        "alignment_negative_count": 10.5625,
+        "real_to_real": 0.46823325753211975,
+        "real_to_sim": 0.5093708634376526,
+        "sim_to_real": 0.4677313566207886,
+        "sim_to_sim": 0.5105839967727661,
+        "real_to_real_taxels": 0.2575782537460327,
+        "real_to_real_force": 0.6788882613182068,
+        "real_to_sim_taxels": 0.6428512334823608,
+        "real_to_sim_force": 0.3758905231952667,
+        "sim_to_real_taxels": 0.25750765204429626,
+        "sim_to_real_force": 0.6779550909996033,
+        "sim_to_sim_taxels": 0.6421850919723511,
+        "sim_to_sim_force": 0.37898287177085876
+      }
+    }
+  }
+}

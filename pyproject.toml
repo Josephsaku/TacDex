@@ -13,6 +13,7 @@ dependencies = ["numpy>=1.24", "torch>=2.2"]
 sim = ["mujoco==4.0.0"]
 io = ["h5py>=3.10"]
 dev = ["pytest>=8"]
+monitor = ["tensorboard>=2.16,<3"]
 
 [project.scripts]
 tacdex = "tacdex.cli:main"

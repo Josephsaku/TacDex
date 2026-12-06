@@ -11,7 +11,13 @@
 | 真机 | ID3 每个 taxel 的三轴力 `[T,N,3]` | ID3 三轴合力 `[T,3]` |
 | 仿真 | ID3 每个 taxel 的接触深度 `[T,N]` | MuJoCo 求解器输出的 ID3 三轴接触合力 `[T,3]` |
 
-默认 `N=120`；位置、法向、taxel 顺序必须与实物标定对应。三轴力采用统一的 ID3 局部坐标系，单位 N；深度采用 m。全局合力是一个独立 token，不复制为每个 taxel 的读数。
+默认 `N=120`；位置、法向、taxel 顺序与输入几何表对应。三轴力单位 N，深度单位 m。支持标定后的 ID3 局部坐标，以及显式的 SDK 压缩为正特征约定；两种约定不能混合。全局合力是一个独立 token，不复制为每个 taxel 的读数。
+
+2026-11-18 配对交付 ZIP 已有专用 [replay 适配模块](docs/replay_adapter.md)：`python -m tacdex import-replay --source <ZIP或目录> --geometry <120点CSV> --out <新目录>`。保持现有 taxel 顺序、几何深度与三轴合力，自动校验来源、保存插值溯源、断开缺帧历史窗口，并输出采集质量报告。`configs/replay_pretrain.json` 使用已配对样本定义正样本，进行 InfoNCE＋重建训练，无需额外类别标签。
+
+现有资料已整理为 [版本化数据目录](docs/data_layout.md)。首次 [实验](configs/experiments/id3_latest4_pretrain_v1/README.md) 已完成 20 epochs：前三个 session 训练、最后一个验证，共 30/10 段；跨 session 深度重建尚未通过验证。2026-11-21 已修正不可区分负样本规则并通过 56 项测试及真实数据遍历检查，尚未重训；详见 [最新验证记录](docs/validation.md)。
+
+通过 SSH 运行时，使用 `bash scripts/start_pretrain.sh` 启动 tmux 后台训练和 TensorBoard；见 [远程训练与 loss 面板](docs/remote_training.md)。
 
 **RBF 的边界：**上游若额外导出了 RBF taxel 力，不会因此让整份数据失效。只要选用的 `module_force_sensor_N` 是 RBF 分配前直接累加 MuJoCo 接触力的结果，就可以重新导出为本仓库的 `sim_force_N`。不读取 RBF taxel 力，也不由它们反推深度。文件缺少逐 taxel 深度时，需要上游补齐该字段。
 
@@ -36,6 +42,7 @@ TacDex13/
 ├─ src/tacdex/
 │  ├─ data.py                   校验、因果窗口、训练集归一化
 │  ├─ adapters.py               已解码 SDK 数据的 ID3 提取、离线时间匹配
+│  ├─ replay.py                 配对交付 ZIP 导入、来源复核、质量报告
 │  ├─ models.py                 两个 ViT、共享解码器、冻结后的任务头
 │  ├─ losses.py                 对比对齐、四条自／交叉重建路径
 │  ├─ training.py               两阶段训练、模型保存和测试

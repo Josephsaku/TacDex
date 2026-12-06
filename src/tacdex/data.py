@@ -31,7 +31,7 @@ def validate_episode(e, paired=False):
             raise ValueError(f"Missing metadata: {key}")
     if meta["sensor_id"] != 3 or meta["units"] != "m,N,s":
         raise ValueError("Only ID3 with explicit SI units is supported")
-    allowed_depth = {"taxel_normal_raycast", "taxel_collision_depth"}
+    allowed_depth = {"taxel_normal_raycast", "taxel_collision_depth", "taxel_convex_cell_distance"}
     allowed_force = {"mujoco_contact_solver"}
     if meta["synthetic"] is True:
         allowed_depth.add("analytic_synthetic")
@@ -40,7 +40,9 @@ def validate_episode(e, paired=False):
         raise ValueError("Contact distance / RBF force is not a dense depth map")
     if meta["sim_force_source"] not in allowed_force:
         raise ValueError("sim_force_N must be the saved direct MuJoCo sensor resultant, not inferred taxel forces")
-    if meta["force_frame"] != "sensor_local":
+    sdk_convention = (meta["force_frame"] == "sdk_compression_positive" and
+                      meta.get("force_convention") == "sdk_compression_positive_v1")
+    if meta["force_frame"] != "sensor_local" and not sdk_convention:
         raise ValueError("Forces must be expressed in the calibrated sensor-local frame")
     t = e["time_s"]
     depth = e["sim_depth_m"]
@@ -65,12 +67,58 @@ def validate_episode(e, paired=False):
         raise ValueError("frame_valid must be boolean [T]")
     if not e["frame_valid"].any():
         raise ValueError("Episode has no valid frames")
+    if "history_break_before" in e:
+        breaks = e["history_break_before"]
+        if breaks.shape != t.shape or breaks.dtype != np.bool_ or not breaks[0]:
+            raise ValueError("history_break_before must be boolean [T] and start with true")
     if "sim_force_N" not in e or e["sim_force_N"].shape != (len(t), 3):
         raise ValueError("sim_force_N is required with shape [T,3]")
     if not np.isfinite(e["sim_force_N"][e["frame_valid"]]).all():
         raise ValueError("Nonfinite solver force in valid frames")
+    if sdk_convention:
+        if meta.get("taxel_order") != "identity" or meta.get("taxel_order_basis") != "user_confirmed":
+            raise ValueError("SDK convention requires explicitly confirmed identity taxel order")
+        raw = e.get("sim_force_raw_sensor_N")
+        if raw is None or raw.shape != (len(t), 3) or not np.isfinite(raw).all():
+            raise ValueError("SDK convention must retain signed simulation force")
+        expected = raw.copy()
+        expected[:, 2] = np.abs(expected[:, 2])
+        if not np.array_equal(expected, e["sim_force_N"]):
+            raise ValueError("SDK compression-positive force must be [raw X, raw Y, abs(raw Z)]")
+    pairing_method = meta.get("pairing_method")
+    state_pseudopair = pairing_method == "state_pseudopair_current_previous_joint_pose"
+    if state_pseudopair:
+        if meta.get("numerical_pairing_verified") is not True:
+            raise ValueError("State pseudo-pairs require numerical pairing verification")
+        for key in ("pair_sim_index", "pair_rank"):
+            if key not in e or e[key].shape != t.shape or e[key].dtype.kind not in "iu" or (e[key] < 0).any():
+                raise ValueError(f"{key} must be nonnegative integer [T]")
+        if "pair_distance" not in e or e["pair_distance"].shape != t.shape or e["pair_distance"].dtype.kind not in "fiu" or not np.isfinite(e["pair_distance"]).all():
+            raise ValueError("pair_distance must be finite [T]")
+        threshold = meta.get("state_pair_distance_threshold", float("inf"))
+        if not np.isfinite(threshold) or threshold <= 0 or (e["pair_distance"] > threshold).any():
+            raise ValueError("State pseudo-pair distance threshold exceeded")
+    if pairing_method == "linear_interpolation":
+        left, right, weight = (e[k] for k in ("sim_left_time_s", "sim_right_time_s", "sim_right_weight"))
+        if any(a.shape != t.shape or not np.isfinite(a).all() for a in (left, right, weight)):
+            raise ValueError("Invalid interpolation trace")
+        valid = e["frame_valid"]
+        span_limit = meta.get("max_interpolation_span_s", .025)
+        if (not np.isfinite(span_limit) or span_limit <= 0 or (left[valid] > t[valid]).any() or
+                (right[valid] < t[valid]).any() or ((right-left)[valid] > span_limit).any() or
+                ((weight[valid] < 0) | (weight[valid] > 1)).any() or
+                not np.allclose((left + weight*(right-left))[valid], t[valid], atol=1e-12, rtol=0)):
+            raise ValueError("Interpolation brackets do not support valid frame times")
+        delta = np.where(np.abs(left-t) <= np.abs(right-t), left-t, right-t)
+        if not np.allclose(e["pair_error_s"], delta, atol=1e-12, rtol=0):
+            raise ValueError("pair_error_s must preserve signed nearest-source error")
     if paired:
-        if not meta.get("pairing_verified") or not meta.get("axis_calibrated"):
+        if sdk_convention:
+            if meta.get("numerical_pairing_verified") is not True or meta.get("pairing_method") not in {
+                "linear_interpolation", "state_pseudopair_current_previous_joint_pose"
+            }:
+                raise ValueError("SDK convention requires verified numerical pairing")
+        elif not meta.get("pairing_verified") or not meta.get("axis_calibrated"):
             raise ValueError("Paired training requires verified stimulus pairing and calibrated axes")
         real = e["real_taxel_N"]
         if real.shape != (len(t), n, 3):
@@ -87,9 +135,10 @@ def validate_episode(e, paired=False):
             raise ValueError("Repeated tactile packets: deduplicate before constructing history")
         if e["pair_error_s"].shape != t.shape or not np.isfinite(e["pair_error_s"]).all():
             raise ValueError("pair_error_s must be finite [T]")
-        tolerance = meta.get("pair_tolerance_s", 0.02)
-        if not np.isfinite(tolerance) or tolerance <= 0 or np.abs(e["pair_error_s"][valid]).max() > tolerance:
-            raise ValueError("Pairing timestamp tolerance exceeded")
+        if not state_pseudopair:
+            tolerance = meta.get("pair_tolerance_s", 0.02)
+            if not np.isfinite(tolerance) or tolerance <= 0 or np.abs(e["pair_error_s"][valid]).max() > tolerance:
+                raise ValueError("Pairing timestamp tolerance exceeded")
         # Force thresholds are quality gates, not assumptions of force equivalence.
         contact = np.linalg.norm(e["real_force_N"], axis=1) > meta.get("contact_force_threshold_N", 0.1)
         sim_contact = depth[:, e["sim_mask"]].max(1) > meta.get("contact_depth_threshold_m", 1e-6)
@@ -105,8 +154,9 @@ def read_manifest(path):
     m = json.loads(path.read_text(encoding="utf-8"))
     if m.get("schema_version") != SCHEMA_VERSION or not m.get("episodes"):
         raise ValueError("Expected schema_version=2 and nonempty episodes")
-    groups, episodes, locations, stimuli = {}, set(), {}, {}
+    groups, episodes, locations, stimuli, calibrations = {}, set(), {}, {}, {}
     geometry_id, geometry = None, None
+    conventions = set()
     for row in m["episodes"]:
         if row["split"] not in SPLITS:
             raise ValueError(f"Unknown split: {row['split']}")
@@ -116,6 +166,16 @@ def read_manifest(path):
         if row["split"].startswith("align") and not paired:
             raise ValueError("Alignment requires measured paired data")
         meta = e["metadata"]
+        conventions.add((meta["force_frame"], meta.get("force_convention"), meta["depth_method"]))
+        if len(conventions) > 1:
+            raise ValueError("Cannot mix force conventions or depth definitions in one manifest")
+        if row["split"].startswith("test") and meta.get("independent_test_eligible") is False:
+            raise ValueError("In-sample replay is not eligible for independent test splits")
+        calibration = meta.get("calibration_group_id")
+        if calibration is not None:
+            if calibration in calibrations and calibrations[calibration] != row["split"]:
+                raise ValueError("Shared calibration/bias leakage across splits")
+            calibrations[calibration] = row["split"]
         if meta["episode_id"] in episodes:
             raise ValueError("Duplicate episode in manifest")
         episodes.add(meta["episode_id"])
@@ -179,7 +239,8 @@ class EpisodeDataset(Dataset):
             h = max(model_config.history if paired else 1, model_config.sim_history)
             for i in range(h - 1, len(e["time_s"])):
                 start = i - h + 1
-                if e["frame_valid"][start:i + 1].all() and np.all(np.diff(e["time_s"][start:i + 1]) <= max_history_gap_s):
+                broken = ("history_break_before" in e and e["history_break_before"][start + 1:i + 1].any())
+                if not broken and e["frame_valid"][start:i + 1].all() and np.all(np.diff(e["time_s"][start:i + 1]) <= max_history_gap_s):
                     self.index.append((ei, i))
         if not self.index:
             raise ValueError("No complete causal history windows; check cadence and validity")
@@ -199,6 +260,13 @@ class EpisodeDataset(Dataset):
                   "sim_force": self.normalizer.transform(e["sim_force_N"][i - c.sim_history + 1:i + 1], "sim_force"),
                   "sim_mask": e["sim_mask"], "stimulus_id": str(e["stimulus_id"][i]),
                   "episode_id": e["metadata"]["episode_id"]}
+        if self.paired:
+            # Pair identity is provenance, not a manually assigned stimulus class.
+            h = max(c.history, c.sim_history)
+            result.update(pair_id=f"{e['metadata']['episode_id']}:{int(e['raw_event_id'][i])}",
+                          window_start_index=i - h + 1, window_end_index=i,
+                          contact_active=bool(np.linalg.norm(e["real_force_N"][i]) > .1 or
+                                              e["sim_depth_m"][i, e["sim_mask"]].max() > 1e-6))
         if self.task == "depth":
             result["target"] = self.normalizer.transform(sim[-1, :, 0], "sim")
         else:

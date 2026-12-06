@@ -29,6 +29,11 @@ def main():
     e.add_argument("--out", required=True)
     i = sub.add_parser("inspect-replay")
     i.add_argument("path")
+    r = sub.add_parser("import-replay", help="Adapt a paired-session ZIP/directory and audit collection quality")
+    r.add_argument("--source", required=True)
+    r.add_argument("--geometry", required=True, help="Ordered ID3 geometry CSV in mm with normals")
+    r.add_argument("--out", required=True)
+    r.add_argument("--split-plan", help="JSON mapping every session ID to its split; default all align_train")
     args = p.parse_args()
     if args.command == "synthetic":
         from .synthetic import generate
@@ -52,6 +57,9 @@ def main():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(result, indent=2), encoding="utf-8")
         print(json.dumps(result, indent=2))
+    elif args.command == "import-replay":
+        from .replay import import_replay
+        print(import_replay(args.source, args.geometry, args.out, args.split_plan))
     else:
         from .adapters import inspect_replay
         print(json.dumps(inspect_replay(args.path), indent=2))

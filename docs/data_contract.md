@@ -55,6 +55,7 @@
 
 - `taxel_normal_raycast`：上游在每个 taxel 表面法向采样得到的几何深度。
 - `taxel_collision_depth`：上游建立了逐 taxel 碰撞几何及明确映射后保存的接触深度。
+- `taxel_convex_cell_distance`：逐个非响应凸单元对工装查询 `max(0,-min mj_geomDistance)`，作为仿真几何目标，不要求代表软皮肤形变。
 
 MuJoCo 的 `contact.dist` 属于碰撞接触点，不能无映射地解释为全部 taxel 深度。此仓库不把接触点距离扩散成深度图。
 
@@ -86,3 +87,11 @@ manifest 示例：
 也可定义 `test_ood_size`、`test_ood_shape`。轨迹、位置分组和物理刺激不得跨分区重复。OOD 的形状／尺寸定义需要采集者实际保证；程序不会从标签名称推断是否真正 OOD。归一化只拟合 `align_train`，下游和测试复用 checkpoint 中的尺度。
 
 `synthetic` 命令生成的文件必须保持 `synthetic=true`，对应 `analytic_synthetic`／`synthetic_fixture`，仅用于程序测试，不能用于报告实测迁移性能。
+
+## SDK 压缩为正的 replay 扩展
+
+`import-replay` 支持 `force_frame=sdk_compression_positive` 和 `force_convention=sdk_compression_positive_v1`。`sim_force_N=[raw X,raw Y,abs(raw Z)]`，另外必须保留 `sim_force_raw_sensor_N`；真机模块与逐点三轴力原样输入。它是特征约定，不是三维旋转。输入校验要求该约定、用户确认的 identity taxel 顺序和数值配对溯源同时存在，不将 `axis_calibrated` 或物理 `pairing_verified` 自动标为 true。
+
+线性插值 episode 还需保存 `sim_left_index`、`sim_right_index`、`sim_left_time_s`、`sim_right_time_s`、`sim_right_weight`。`pair_error_s` 定义为最近仿真源时间减真机时间，左右包围范围和最大跨度另行校验。`history_break_before[T]` 可显式阻止历史跨缺失记录行，即使时间差尚未超过阈值。
+
+同一 manifest 不混用力约定或深度定义，`calibration_group_id` 相同的 episode 不跨分区。标记 `independent_test_eligible=false` 的样本内 replay 不能进入独立测试分区。未标注物理刺激时，session 标签不能冒充刺激类别；配对 InfoNCE 使用独立的 episode＋事件 pair_id 定义正样本，不需要额外类别标签。其他记录仅作为候选负样本，并可排除重叠历史窗口和双背景组合。详见 [适配模块说明](replay_adapter.md)。

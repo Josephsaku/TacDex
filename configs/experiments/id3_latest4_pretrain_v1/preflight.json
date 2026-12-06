@@ -1,0 +1,231 @@
+{
+  "passed": true,
+  "training_started": false,
+  "model_forward_or_backward_run": false,
+  "normalization_fit_split": "align_train",
+  "seed": 7,
+  "epochs": 20,
+  "available_torch": "2.15.0+cpu",
+  "cuda_available": false,
+  "manifest_sha256": "51e39801427057a139945934e56a105194b6222dad384455c769897a92aea86d",
+  "splits": {
+    "align_train": {
+      "episodes": 30,
+      "frames": 5653,
+      "history_windows": 5113,
+      "loader_samples": 5113,
+      "batches": 160,
+      "sessions": [
+        "session_20261118T020412Z_521de363",
+        "session_20261118T021414Z_042f37a5",
+        "session_20261118T021855Z_45689566"
+      ],
+      "sim_active_taxels": [
+        49,
+        60,
+        61,
+        72,
+        73
+      ],
+      "real_active_taxels": [
+        24,
+        25,
+        26,
+        27,
+        36,
+        37,
+        38,
+        39,
+        41,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        84,
+        86,
+        87
+      ],
+      "positive_depth_element_fraction": 0.0024102246594728464,
+      "real_contact_frames": 1275,
+      "zero_depth_baseline_full_mae_um": 0.025859270276821136,
+      "zero_depth_baseline_contact_cells_mae_um": 11.05697300108992,
+      "zero_depth_baseline_full_normalized_mse": 0.9999999999999997
+    },
+    "align_val": {
+      "episodes": 10,
+      "frames": 1746,
+      "history_windows": 1566,
+      "loader_samples": 1566,
+      "batches": 49,
+      "sessions": [
+        "session_20261118T022328Z_3c359e56"
+      ],
+      "sim_active_taxels": [
+        60
+      ],
+      "real_active_taxels": [
+        24,
+        25,
+        26,
+        27,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        48,
+        49,
+        50,
+        51,
+        52,
+        55,
+        56,
+        60,
+        61,
+        62,
+        63,
+        64,
+        67,
+        72,
+        73,
+        76,
+        77,
+        84
+      ],
+      "positive_depth_element_fraction": 0.0016609392898052691,
+      "real_contact_frames": 397,
+      "zero_depth_baseline_full_mae_um": 0.020238479611748933,
+      "zero_depth_baseline_contact_cells_mae_um": 12.29061548498071,
+      "zero_depth_baseline_full_normalized_mse": 0.860923186872651
+    }
+  },
+  "sessions": [
+    {
+      "session_id": "session_20261118T020412Z_521de363",
+      "split": "align_train",
+      "episodes": 10,
+      "frames": 2236,
+      "history_windows": 2056,
+      "sim_active_taxels": [
+        49,
+        61
+      ],
+      "real_active_taxel_count": 25
+    },
+    {
+      "session_id": "session_20261118T021414Z_042f37a5",
+      "split": "align_train",
+      "episodes": 10,
+      "frames": 1779,
+      "history_windows": 1599,
+      "sim_active_taxels": [
+        60,
+        72
+      ],
+      "real_active_taxel_count": 24
+    },
+    {
+      "session_id": "session_20261118T021855Z_45689566",
+      "split": "align_train",
+      "episodes": 10,
+      "frames": 1638,
+      "history_windows": 1458,
+      "sim_active_taxels": [
+        61,
+        72,
+        73
+      ],
+      "real_active_taxel_count": 24
+    },
+    {
+      "session_id": "session_20261118T022328Z_3c359e56",
+      "split": "align_val",
+      "episodes": 10,
+      "frames": 1746,
+      "history_windows": 1566,
+      "sim_active_taxels": [
+        60
+      ],
+      "real_active_taxel_count": 28
+    }
+  ],
+  "normalization_preview": {
+    "sim": [
+      5.576353575806509e-07
+    ],
+    "sim_force": [
+      0.19716547651821387,
+      0.3820024316604928,
+      1.6425867642664098
+    ],
+    "real": [
+      0.07929916276013506,
+      0.08295619003534775,
+      0.268297445152609
+    ],
+    "real_force": [
+      0.48729661081276315,
+      0.38846356947346633,
+      1.3111990237514617
+    ]
+  },
+  "real_active_taxel_union": [
+    24,
+    25,
+    26,
+    27,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    84,
+    86,
+    87
+  ],
+  "scope": "DataLoader validation and train-only normalization; no model constructed and no optimizer run"
+}

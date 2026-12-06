@@ -1,0 +1,83 @@
+{
+  "passed": true,
+  "training_started": false,
+  "optimizer_steps": 0,
+  "weights_saved": false,
+  "scope": "One seeded loader pass plus one no-grad random-model forward per split; not training performance",
+  "config_sha256": "cb388d6a0ee9293dee129e60a9d76c01c56b28145dce5fb5ed0dca4070e3d7cc",
+  "manifest_sha256": "deed856ec82cb08f4f4c1b3f7ed2f922ccfb60a214dd335f2c2449d40d4042ec",
+  "loss_config": {
+    "align_weight": 1.0,
+    "recon_weight": 1.0,
+    "force_weight": 1.0,
+    "temperature": 0.1,
+    "alignment": "infonce",
+    "cross_reconstruction": true,
+    "positive_mode": "paired",
+    "exclude_overlapping_windows": true,
+    "exclude_background_pairs": true,
+    "exclude_identical_inputs": true
+  },
+  "splits": {
+    "align_train": {
+      "samples": 5113,
+      "batches": 160,
+      "eligible_anchors": 5113,
+      "eligible_anchor_fraction": 1.0,
+      "mean_negatives": 12.29806375904557,
+      "batches_without_negatives": 0,
+      "removed_directed_negatives": 6080,
+      "legacy_identical_directed_negatives": 6080,
+      "remaining_identical_directed_negatives": 0,
+      "forward_metrics": {
+        "total": 2.7640645503997803,
+        "alignment": 1.8754355907440186,
+        "reconstruction": 0.8886289596557617,
+        "alignment_anchor_fraction": 1.0,
+        "alignment_negative_count": 7.375,
+        "real_to_real": 1.07871413230896,
+        "real_to_sim": 0.6976142525672913,
+        "sim_to_real": 1.0782601833343506,
+        "sim_to_sim": 0.6999273896217346,
+        "real_to_real_taxels": 1.119925618171692,
+        "real_to_real_force": 1.037502646446228,
+        "real_to_sim_taxels": 0.7527252435684204,
+        "real_to_sim_force": 0.6425032615661621,
+        "sim_to_real_taxels": 1.1200437545776367,
+        "sim_to_real_force": 1.036476731300354,
+        "sim_to_sim_taxels": 0.7529036402702332,
+        "sim_to_sim_force": 0.6469511389732361
+      }
+    },
+    "align_val": {
+      "samples": 1566,
+      "batches": 49,
+      "eligible_anchors": 1566,
+      "eligible_anchor_fraction": 1.0,
+      "mean_negatives": 12.28735632183908,
+      "batches_without_negatives": 0,
+      "removed_directed_negatives": 2120,
+      "legacy_identical_directed_negatives": 2120,
+      "remaining_identical_directed_negatives": 0,
+      "forward_metrics": {
+        "total": 2.5345358848571777,
+        "alignment": 2.065420150756836,
+        "reconstruction": 0.4691157341003418,
+        "alignment_anchor_fraction": 1.0,
+        "alignment_negative_count": 8.9375,
+        "real_to_real": 0.46823325753211975,
+        "real_to_sim": 0.46954742074012756,
+        "sim_to_real": 0.4677312970161438,
+        "sim_to_sim": 0.4709509015083313,
+        "real_to_real_taxels": 0.2575782537460327,
+        "real_to_real_force": 0.6788882613182068,
+        "real_to_sim_taxels": 0.6381004452705383,
+        "real_to_sim_force": 0.3009943962097168,
+        "sim_to_real_taxels": 0.25750771164894104,
+        "sim_to_real_force": 0.6779548525810242,
+        "sim_to_sim_taxels": 0.6374363303184509,
+        "sim_to_sim_force": 0.30446550250053406
+      }
+    }
+  }
+}

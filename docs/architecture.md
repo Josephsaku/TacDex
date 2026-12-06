@@ -83,7 +83,7 @@ L(source → target)
 | 层级 | 文件／位置 | 职责与状态 |
 |---|---|---|
 | 外部采集 | 真机 SDK、MuJoCo replay | 不在本仓库执行；按 [采集清单](collection_plan.md) 交付记录 |
-| 离线适配 | `src/tacdex/adapters.py` | 已实现已解码数组的 ID3 提取、几何表读取和时间匹配；专有 SDK 原始消息尚未核对 |
+| 离线适配 | `src/tacdex/adapters.py`、`replay.py` | 已解码数组提取、几何表和时间匹配；支持 ID3 配对交付 ZIP，并对照 recording 验证数值 |
 | 数据输入 | `src/tacdex/data.py` | 已实现 v2 校验、分区检查、因果历史、独立通道 RMS 归一化 |
 | 表示网络 | `src/tacdex/models.py` | 已实现两个几何位置编码 ViT、共享解码器与四类输出 |
 | 优化目标 | `src/tacdex/losses.py` | 已实现对称 InfoNCE、自／交叉重建、力误差分项、消融开关 |
@@ -92,7 +92,7 @@ L(source → target)
 | 流程验证 | `tests/`、`src/tacdex/synthetic.py` | 已完成离线核心测试和 GPU 合成数据闭环；不是实测性能验证 |
 | 可选实验工具 | `src/tacdex/simulation.py` | 早期射线辅助代码，不参与离线训练调用链；没有新增 replay 采集流程 |
 
-目前未实现或未完成：真实 SDK 端到端转换器、真实配对数据训练、真实 ID/OOD 迁移指标、论文 FEM 模态，以及真实硬件坐标标定。具体可复现的测试结果和已知环境限制见 [validation.md](validation.md)。
+已支持现有 ID3 recording 与 replay 交付格式的离线适配；不解析 SDK 专有二进制消息。真实数据完整训练、真实 ID/OOD 迁移指标、论文 FEM 模态，以及真实硬件坐标标定仍未完成。具体可复现的测试结果和已知环境限制见 [validation.md](validation.md)。
 
 ## 与原论文的迁移范围对照
 
