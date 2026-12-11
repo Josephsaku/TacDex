@@ -158,6 +158,8 @@ def main():
     run=Path(args.run);out=Path(args.out)
     if out.exists():raise FileExistsError(out)
     cfg=json.loads((run/'config.json').read_text());metrics=json.loads((run/'metrics.json').read_text())
+    if cfg.get('loss', {}).get('positive_mode') == 'multipositive':
+        raise ValueError('This historical diagnosis assumes one-to-one dense reconstruction; use check_multipositive.py and the saved physics metrics')
     m=read_manifest(args.manifest);checkpoints={n:torch.load(run/(n+'.pt'),map_location='cpu',weights_only=True) for n in ('best','last')}
     require_hash=hashlib.sha256(Path(args.manifest).read_bytes()).hexdigest()
     for c in checkpoints.values():assert c['manifest_sha256']==require_hash and c['config']==cfg

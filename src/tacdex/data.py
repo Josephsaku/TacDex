@@ -21,6 +21,53 @@ def load_episode(path):
     return e
 
 
+def validate_candidate_bank(e):
+    """Optional v2 extension: padded edges plus an unwarped simulation timeline."""
+    required = {"candidate_sim_index", "candidate_distance", "candidate_valid",
+                "sim_bank_time_s", "sim_bank_depth_m", "sim_bank_force_N"}
+    if not required.intersection(e):
+        return
+    if not required <= e.keys():
+        raise ValueError(f"Incomplete candidate bank: {sorted(required - e.keys())}")
+    indices, distances, valid = (e[k] for k in ("candidate_sim_index", "candidate_distance", "candidate_valid"))
+    times = e["sim_bank_time_s"]
+    if (times.ndim != 1 or not len(times) or not np.isfinite(times).all()
+            or not np.all(np.diff(times) > 0)):
+        raise ValueError("sim_bank_time_s must be finite and strictly increasing")
+    if (indices.ndim != 2 or indices.shape[0] != len(e["time_s"]) or indices.shape[1] < 1
+            or indices.dtype.kind not in "iu" or distances.shape != indices.shape
+            or valid.shape != indices.shape or valid.dtype != np.bool_):
+        raise ValueError("Candidate indices, distances and mask must be [T,K]")
+    if (not np.isfinite(distances).all() or (distances[valid] < 0).any()
+            or (indices[valid] < 0).any() or (indices[valid] >= len(times)).any()
+            or not (indices[~valid] == -1).all() or not valid.any(1).all()):
+        raise ValueError("Invalid candidate index, distance or padding")
+    if any(len(np.unique(row[mask])) != mask.sum() for row, mask in zip(indices, valid)):
+        raise ValueError("Duplicate simulation candidates within one real frame")
+    if e["sim_bank_depth_m"].shape != (len(times), e["geometry"].shape[0]):
+        raise ValueError("sim_bank_depth_m must be [S,N]")
+    depth = e["sim_bank_depth_m"][:, e["sim_mask"]]
+    if not np.isfinite(depth).all() or (depth < 0).any():
+        raise ValueError("Invalid simulation-bank depths")
+    force = e["sim_bank_force_N"]
+    if force.shape != (len(times), 3) or not np.isfinite(force).all():
+        raise ValueError("sim_bank_force_N must be finite [S,3]")
+    if e["metadata"]["force_frame"] == "sdk_compression_positive":
+        raw = e.get("sim_bank_force_raw_sensor_N")
+        if raw is None or raw.shape != force.shape or not np.isfinite(raw).all():
+            raise ValueError("SDK candidate bank must retain signed simulation forces")
+        expected = raw.copy()
+        expected[:, 2] = np.abs(expected[:, 2])
+        if not np.array_equal(expected, force):
+            raise ValueError("Candidate-bank SDK force convention differs")
+    if "pair_sim_index" in e:
+        primary = e["pair_sim_index"]
+        if (primary >= len(times)).any() or not np.array_equal(e["sim_depth_m"][:, e["sim_mask"]], e["sim_bank_depth_m"][primary][:, e["sim_mask"]]):
+            raise ValueError("Rank-0 depth does not match the source simulation bank")
+        if not np.array_equal(e["sim_force_N"], force[primary]):
+            raise ValueError("Rank-0 force does not match the source simulation bank")
+
+
 def validate_episode(e, paired=False):
     meta = e["metadata"]
     if meta.get("schema_version") != SCHEMA_VERSION:
@@ -145,6 +192,7 @@ def validate_episode(e, paired=False):
         mismatch = np.mean(contact[valid] != sim_contact[valid])
         if mismatch > meta.get("max_contact_mismatch_fraction", 0.1):
             raise ValueError(f"ID3 real/sim contact mismatch: {mismatch:.1%}")
+    validate_candidate_bank(e)
     return {"frames": len(t), "taxels": n, "paired": paired,
             "valid_frames": int(e["frame_valid"].sum())}
 
@@ -154,7 +202,7 @@ def read_manifest(path):
     m = json.loads(path.read_text(encoding="utf-8"))
     if m.get("schema_version") != SCHEMA_VERSION or not m.get("episodes"):
         raise ValueError("Expected schema_version=2 and nonempty episodes")
-    groups, episodes, locations, stimuli, calibrations = {}, set(), {}, {}, {}
+    groups, episodes, locations, stimuli, calibrations, simulation_sources = {}, set(), {}, {}, {}, {}
     geometry_id, geometry = None, None
     conventions = set()
     for row in m["episodes"]:
@@ -166,6 +214,11 @@ def read_manifest(path):
         if row["split"].startswith("align") and not paired:
             raise ValueError("Alignment requires measured paired data")
         meta = e["metadata"]
+        simulation_source = meta.get("state_pairing_source_sha256", {}).get("simulation")
+        if simulation_source:
+            if simulation_source in simulation_sources and simulation_sources[simulation_source] != row["split"]:
+                raise ValueError("Simulation candidate source leakage across splits")
+            simulation_sources[simulation_source] = row["split"]
         conventions.add((meta["force_frame"], meta.get("force_convention"), meta["depth_method"]))
         if len(conventions) > 1:
             raise ValueError("Cannot mix force conventions or depth definitions in one manifest")
@@ -202,12 +255,17 @@ class Normalizer:
         self.stats = stats
 
     @classmethod
-    def fit(cls, episodes):
+    def fit(cls, episodes, *, simulation_bank=False):
         sums, counts = {}, {}
         for e in episodes:
             valid = e["frame_valid"]
             streams = {"sim": e["sim_depth_m"][valid][:, e["sim_mask"]].reshape(-1, 1),
                        "sim_force": e["sim_force_N"][valid]}
+            if simulation_bank:
+                if "sim_bank_depth_m" not in e:
+                    raise ValueError("Multi-positive normalization requires a simulation bank")
+                streams["sim"] = e["sim_bank_depth_m"][:, e["sim_mask"]].reshape(-1, 1)
+                streams["sim_force"] = e["sim_bank_force_N"]
             if "real_taxel_N" in e:
                 streams["real"] = e["real_taxel_N"][valid][:, e["real_mask"]].reshape(-1, e["real_taxel_N"].shape[-1])
                 streams["real_force"] = e["real_force_N"][valid]

@@ -22,6 +22,8 @@ class ModelConfig:
     latent: int = 64
     dropout: float = 0.0
     use_module_force: bool = True
+    projection_head: bool = False
+    physics_heads: bool = False
 
     def __post_init__(self):
         if self.real_channels != 3:
@@ -49,7 +51,7 @@ class TaxelViT(nn.Module):
                                                 enable_nested_tensor=False)
         self.output = nn.Sequential(nn.LayerNorm(d), nn.Linear(d, config.latent))
 
-    def forward(self, x, geometry, mask, force=None):
+    def forward(self, x, geometry, mask, force=None, *, return_features=False):
         # x: [B,H,N,C]; mask: [B,N]; geometry: [N,6] or [B,N,6].
         b, _, n, _ = x.shape
         tokens = self.value(x.permute(0, 2, 1, 3).reshape(b, n, -1))
@@ -63,8 +65,8 @@ class TaxelViT(nn.Module):
             valid.append(torch.ones(b, 1, dtype=torch.bool, device=x.device))
         z = self.transformer(torch.cat(parts, 1),
                              src_key_padding_mask=~torch.cat(valid, 1))[:, 0]
-        # Same unit-norm embedding for contrastive training, decoding, and probing.
-        return F.normalize(self.output(z), dim=-1)
+        features = self.output(z)
+        return features if return_features else F.normalize(features, dim=-1)
 
 
 class TactSpace(nn.Module):
@@ -86,10 +88,26 @@ class TactSpace(nn.Module):
             domain: nn.Linear(c.width * 2, history * 3)
             for domain, history in (("real", c.history), ("sim", c.sim_history))
         }) if c.use_module_force else nn.ModuleDict()
+        self.projections = nn.ModuleDict({
+            domain: nn.Sequential(nn.Linear(c.latent, c.latent), nn.GELU(), nn.Linear(c.latent, c.latent))
+            for domain in ("real", "sim")
+        }) if c.projection_head else nn.ModuleDict()
+        # Target-domain heads: contact logit, xyz centroid, activation logit, xyz force.
+        self.physics_heads = nn.ModuleDict({
+            domain: nn.Sequential(nn.Linear(c.latent, c.width), nn.GELU(), nn.Linear(c.width, 8))
+            for domain in ("real", "sim")
+        }) if c.physics_heads else nn.ModuleDict()
+
+    def features(self, batch, domain):
+        return self.encoders[domain](batch[domain], batch.get(f"{domain}_geometry", batch["geometry"]),
+                    batch[f"{domain}_mask"], batch.get(f"{domain}_force"), return_features=True)
+
+    def project(self, features, domain):
+        value = self.projections[domain](features) if self.config.projection_head else features
+        return F.normalize(value, dim=-1)
 
     def encode(self, batch, domain):
-        return self.encoders[domain](batch[domain], batch["geometry"],
-                    batch[f"{domain}_mask"], batch.get(f"{domain}_force"))
+        return self.project(self.features(batch, domain), domain)
 
     def decode(self, z):
         c = self.config
@@ -102,8 +120,19 @@ class TactSpace(nn.Module):
         return result
 
     def forward(self, batch):
-        z = {domain: self.encode(batch, domain) for domain in ("real", "sim")}
-        return z, {domain: self.decode(value) for domain, value in z.items()}
+        h = {domain: self.features(batch, domain) for domain in ("real", "sim")}
+        z = {domain: self.project(value, domain) for domain, value in h.items()}
+        decoded = {domain: self.decode(h[domain] if self.config.projection_head else value)
+                   for domain, value in z.items()}
+        if self.config.physics_heads:
+            for source, embedding in z.items():
+                decoded[source]["physics"] = {}
+                for target, head in self.physics_heads.items():
+                    output = head(embedding)
+                    decoded[source]["physics"][target] = {
+                        "contact": output[:, 0], "centroid": output[:, 1:4],
+                        "activation": output[:, 4].sigmoid(), "force": output[:, 5:8]}
+        return z, decoded
 
     def config_dict(self):
         return asdict(self.config)

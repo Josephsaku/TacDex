@@ -88,3 +88,9 @@ python -m pytest tests/test_core.py -q
 - SDK 的专有原始字段尚未完成登录克隆后的核对；`extract_id3` 接受已解码数组，不能视作已验证的 ROS2 原始消息解析器。
 - MuJoCo 不属于离线训练的必需依赖。早期射线辅助工具需要可选依赖 `.[sim]`，它不改变外部 replay 工程。
 - 合成数据用于检查程序、梯度和训练流程，不能证明真机 sim-to-real 有效。
+## 多正样本与物理量监督
+
+新方案使用 [`configs/multi_pretrain.json`](configs/multi_pretrain.json)：默认 top-k=3，
+域内重建／对齐／跨域物理量权重为 1／1／0.2。跨域预测接触状态、重心、激活范围与
+三轴合力；各项权重、阈值和尺度均可配置。需要重新导入含多候选的状态伪配对数据。
+数据格式、训练命令和验证方式见 [方案说明](docs/multi_positive_physics.md)。历史配置保持原行为。

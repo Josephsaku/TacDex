@@ -1,9 +1,10 @@
-"""Convert state pseudo-pair outputs into auditable TacDex v2 episodes.
+"""Convert ranked state pseudo-pairs into auditable TacDex v2 candidate banks.
 
 The state pairing script emits the real packet index and the selected 100 Hz
 simulation row, while the TacDex trainer consumes one episode containing both
-streams.  This adapter joins those two sources without interpolating across
-domains and preserves the original real packet order for causal history.
+streams. This adapter retains the rank-0 stream for legacy probes, preserves
+unique real packets, and stores candidate edges plus the native simulation
+timeline for multi-positive training. It never invents missing neighbours.
 """
 from __future__ import annotations
 
@@ -39,8 +40,10 @@ def write_episode(path: Path, episode: dict) -> None:
 
 
 def convert_episode(old_path: Path, pair_path: Path, simulation_path: Path,
-                    output_path: Path, split: str, dataset_id: str) -> dict:
+                    output_path: Path, split: str, dataset_id: str, top_k: int = 3) -> dict:
     old = read_episode(old_path)
+    if output_path.exists():
+        raise FileExistsError("Use a new output path to preserve previous datasets")
     with np.load(pair_path, allow_pickle=False) as source:
         pairs = {key: source[key] for key in source.files}
     with np.load(simulation_path, allow_pickle=False) as source:
@@ -50,10 +53,16 @@ def convert_episode(old_path: Path, pair_path: Path, simulation_path: Path,
     missing = required - set(pairs)
     if missing:
         raise ValueError(f"{pair_path}: missing pseudo-pair fields {sorted(missing)}")
-    if len(pairs["sim_index"]) != len(old["time_s"]):
-        raise ValueError(f"{pair_path}: expected one rank-0 pair per valid real packet")
-    if not np.array_equal(pairs["rank"], np.zeros(len(pairs["rank"]), dtype=np.int64)):
-        raise ValueError(f"{pair_path}: converter requires topk=1 rank-0 pairs")
+    if top_k < 1:
+        raise ValueError("top_k must be positive")
+    count = len(pairs["sim_index"])
+    if not count or any(len(pairs[key]) != count for key in required):
+        raise ValueError("Pseudo-pair fields must have equal, nonzero lengths")
+    for key in ("real_packet_index", "real_list_index", "sim_index", "rank"):
+        if pairs[key].ndim != 1 or pairs[key].dtype.kind not in "iu" or (pairs[key] < 0).any():
+            raise ValueError(f"{key} must be a nonnegative integer vector")
+    if pairs["distance"].shape != (count,) or not np.isfinite(pairs["distance"]).all() or (pairs["distance"] < 0).any():
+        raise ValueError("Pair distances must be finite and nonnegative")
 
     # The pairer stores both the original frames.jsonl index and its compact
     # valid-packet index.  TacDex's recorded_frame_index is the former.
@@ -62,17 +71,39 @@ def convert_episode(old_path: Path, pair_path: Path, simulation_path: Path,
         rows = np.asarray([row_by_packet[int(packet)] for packet in pairs["real_packet_index"]], dtype=np.int64)
     except KeyError as exc:
         raise ValueError(f"{pair_path}: pseudo-pair references an invalid real packet") from exc
-    if not np.array_equal(rows, np.arange(len(rows), dtype=np.int64)):
-        raise ValueError(f"{pair_path}: real packets are not in causal episode order")
-    if not np.array_equal(pairs["real_taxel_N"], old["real_taxel_N"]):
+    if not np.array_equal(pairs["real_taxel_N"], old["real_taxel_N"][rows]):
         raise ValueError(f"{pair_path}: real taxel stream differs from audited episode")
 
-    sim_index = np.asarray(pairs["sim_index"], dtype=np.int64)
-    if sim_index.min(initial=0) < 0 or sim_index.max(initial=-1) >= len(simulation["time_s"]):
+    all_sim_index = np.asarray(pairs["sim_index"], dtype=np.int64)
+    if all_sim_index.max(initial=-1) >= len(simulation["time_s"]):
         raise ValueError(f"{pair_path}: simulation row out of range")
     for key in ("depth_m", "force_sim_N", "force_sim_raw_sensor_N"):
         if key not in simulation:
             raise ValueError(f"{simulation_path}: missing {key}")
+
+    # Preserve one real observation per packet. Candidate edges are an adjacency
+    # list, not repeated real frames and not an equivalence-class pair_id.
+    candidate_index = np.full((len(old["time_s"]), top_k), -1, dtype=np.int64)
+    candidate_distance = np.zeros(candidate_index.shape, dtype=np.float64)
+    primary = []
+    for row in range(len(old["time_s"])):
+        selected = np.flatnonzero(rows == row)
+        ranks = pairs["rank"][selected]
+        if len(np.unique(ranks)) != len(ranks) or np.sum(ranks == 0) != 1:
+            raise ValueError("Every real packet needs one rank-0 row and unique ranks")
+        primary.append(selected[np.argmin(ranks)])
+        selected = selected[np.argsort(pairs["distance"][selected], kind="stable")]
+        unique, seen = [], set()
+        for edge in selected:
+            index = int(all_sim_index[edge])
+            if index not in seen:
+                unique.append(edge)
+                seen.add(index)
+        selected = np.asarray(unique[:top_k], dtype=np.int64)
+        candidate_index[row, :len(selected)] = all_sim_index[selected]
+        candidate_distance[row, :len(selected)] = pairs["distance"][selected]
+    primary = np.asarray(primary, dtype=np.int64)
+    sim_index = all_sim_index[primary]
 
     time_s = old["time_s"].copy()
     history_break = np.r_[True, (np.diff(time_s) > .25) |
@@ -85,14 +116,16 @@ def convert_episode(old_path: Path, pair_path: Path, simulation_path: Path,
         numerical_pairing_verified=True,
         pairing_method="state_pseudopair_current_previous_joint_pose",
         pair_error_definition="not applicable: simulation row selected by current and previous joint pose",
-        state_pair_distance_threshold=float(np.max(pairs["distance"])),
+        state_pair_distance_threshold=max(float(np.max(pairs["distance"])), 1e-12),
         state_pairing_source_sha256={"pseudopairs": digest(pair_path), "simulation": digest(simulation_path)},
         physical_pairing_status="state_pseudopair_in_sample_replay",
         alignment_evaluation="in-sample",
         independent_test_eligible=False,
         max_contact_mismatch_fraction=.1,
         recommended_alignment="infonce",
-        recommended_positive_mode="paired",
+        recommended_positive_mode="multipositive",
+        state_candidate_top_k=top_k,
+        state_candidate_scope="same_episode_replay",
     )
     episode = dict(
         time_s=time_s,
@@ -112,8 +145,15 @@ def convert_episode(old_path: Path, pair_path: Path, simulation_path: Path,
         history_break_before=history_break,
         pair_error_s=np.zeros(len(time_s), dtype=np.float64),
         pair_sim_index=sim_index,
-        pair_distance=np.asarray(pairs["distance"], dtype=np.float64),
-        pair_rank=np.asarray(pairs["rank"], dtype=np.int64),
+        pair_distance=np.asarray(pairs["distance"], dtype=np.float64)[primary],
+        pair_rank=np.asarray(pairs["rank"], dtype=np.int64)[primary],
+        candidate_sim_index=candidate_index,
+        candidate_distance=candidate_distance,
+        candidate_valid=candidate_index >= 0,
+        sim_bank_time_s=np.asarray(simulation["time_s"], dtype=np.float64),
+        sim_bank_depth_m=np.asarray(simulation["depth_m"]),
+        sim_bank_force_N=np.asarray(simulation["force_sim_N"]),
+        sim_bank_force_raw_sensor_N=np.asarray(simulation["force_sim_raw_sensor_N"]),
         stimulus_id=old["stimulus_id"].copy(),
         contact_state=np.where(
             np.linalg.norm(old["real_force_N"], axis=1) > .1,
@@ -138,6 +178,8 @@ def convert_episode(old_path: Path, pair_path: Path, simulation_path: Path,
         "frames": len(time_s), "sim_rows": int(len(np.unique(sim_index))),
         "distance_max": float(np.max(pairs["distance"])),
         "distance_median": float(np.median(pairs["distance"])),
+        "candidate_top_k": top_k,
+        "candidate_count_mean": float((candidate_index >= 0).sum(1).mean()),
         "contact_mismatch_fraction": float(np.mean(episode["contact_state"] == "real_only") +
                                              np.mean(episode["contact_state"] == "sim_only")),
     }
@@ -149,8 +191,12 @@ def main() -> None:
     parser.add_argument("--pseudopairs-root", type=Path, required=True)
     parser.add_argument("--simulation-root", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--dataset-id", default="id3_latest4_20261202_statepairs_v1")
+    parser.add_argument("--dataset-id", default="id3_statepairs_multi_v2")
+    parser.add_argument("--top-k", type=int, default=3,
+                        help="Maximum saved candidates per real packet; upstream must export multiple ranks")
     args = parser.parse_args()
+    if args.out.exists():
+        raise FileExistsError("Use a new output directory to preserve previous datasets")
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     old_manifest_dir = args.manifest.parent
     out_manifest = {"schema_version": 2, "dataset_id": args.dataset_id,
@@ -166,7 +212,7 @@ def main() -> None:
         sim_path = args.simulation_root / session / "replay" / episode / "final" / "simulation.npz"
         rel = Path("episodes") / session / f"{episode}.npz"
         report = convert_episode(old_path, pair_path, sim_path, args.out / rel,
-                                 row["split"], args.dataset_id)
+                                 row["split"], args.dataset_id, args.top_k)
         out_manifest["episodes"].append({"path": str(rel), "split": row["split"]})
         reports.append(report)
     args.out.mkdir(parents=True, exist_ok=True)

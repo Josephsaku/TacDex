@@ -21,6 +21,8 @@ def main():
     out=Path(args.out) if args.out else root/'infonce_check.json'
     if out.exists():raise FileExistsError(out)
     cfg=json.loads((root/'pretrain.json').read_text())
+    if cfg.get('loss', {}).get('positive_mode') == 'multipositive':
+        raise ValueError('Use scripts/check_multipositive.py for rectangular candidate graphs')
     cfg['loss'].setdefault('exclude_identical_inputs', True)
     assert cfg['loss']['alignment']=='infonce' and cfg['loss']['positive_mode']=='paired'
     seed_all(cfg['seed']);torch.set_num_threads(2)

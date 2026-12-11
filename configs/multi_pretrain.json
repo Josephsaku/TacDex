@@ -1,0 +1,62 @@
+{
+  "seed": 7,
+  "model": {
+    "taxels": 120,
+    "real_channels": 3,
+    "history": 10,
+    "sim_history": 1,
+    "width": 96,
+    "layers": 3,
+    "heads": 4,
+    "latent": 64,
+    "dropout": 0.0,
+    "use_module_force": true,
+    "projection_head": true,
+    "physics_heads": true
+  },
+  "pairing": {
+    "top_k": 3,
+    "distance_threshold": 0.25,
+    "distance_sigma": 0.05,
+    "require_contact_match": true
+  },
+  "batch_size": 32,
+  "epochs": 20,
+  "lr": 0.0003,
+  "weight_decay": 0.0001,
+  "grad_clip": 1.0,
+  "max_history_gap_s": 0.25,
+  "loss": {
+    "recon_weight": 1.0,
+    "align_weight": 1.0,
+    "physics_weight": 0.2,
+    "force_weight": 1.0,
+    "temperature": 0.1,
+    "alignment": "infonce",
+    "positive_mode": "multipositive",
+    "cross_reconstruction": false,
+    "exclude_overlapping_windows": true,
+    "exclude_background_pairs": true,
+    "exclude_identical_inputs": true,
+    "physics": {
+      "contact_weight": 1.0,
+      "centroid_weight": 1.0,
+      "activation_weight": 0.5,
+      "force_weight": 1.0,
+      "centroid_scale_m": 0.01,
+      "centroid_tolerance_m": 0.0,
+      "activation_scale": 1.0,
+      "huber_beta": 1.0,
+      "real_contact_force_N": 0.1,
+      "sim_contact_depth_m": 0.000001,
+      "real_taxel_threshold_N": 0.01,
+      "real_taxel_softness_N": 0.002,
+      "sim_taxel_threshold_m": 0.000001,
+      "sim_taxel_softness_m": 0.0000002,
+      "real_normal_mode": "auto",
+      "real_normal_sign": 1.0
+    }
+  },
+  "tensorboard": false,
+  "log_every_steps": 10
+}

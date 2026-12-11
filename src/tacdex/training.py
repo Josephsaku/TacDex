@@ -15,6 +15,8 @@ from .data import SCHEMA_VERSION, EpisodeDataset, Normalizer, load_episode, mani
 from .losses import pretrain_loss
 from .models import FrozenProbe, ModelConfig, TactSpace
 from .monitoring import TrainingMonitor
+from .multipositive import MultiPositiveDataset, PairingConfig, collate_multipositive
+from .physics import PhysicsConfig
 
 
 def seed_all(seed):
@@ -36,7 +38,8 @@ def device_for(name):
 
 
 def to_device(batch, device):
-    return {k: v.to(device) if torch.is_tensor(v) else v for k, v in batch.items()}
+    return {k: v.to(device) if torch.is_tensor(v) else to_device(v, device) if isinstance(v, dict) else v
+            for k, v in batch.items()}
 
 
 def output_directory(path):
@@ -64,16 +67,23 @@ def make_loader(dataset, cfg, shuffle=False, contrastive=False):
         raise ValueError("Contrastive loader needs at least two samples")
     # Avoid singleton tails in train AND validation. Documented in metrics.
     drop = contrastive and len(dataset) % batch == 1
-    if contrastive and not shuffle and cfg.get("loss", {}).get("positive_mode") == "paired":
+    collate = collate_multipositive if isinstance(dataset, MultiPositiveDataset) else None
+    if contrastive and not shuffle and cfg.get("loss", {}).get("positive_mode") in {"paired", "multipositive"}:
         # Fixed mixed validation batches: consecutive windows are often all
         # overlapping/background. Keep this exact order across epochs.
         order = torch.randperm(len(dataset), generator=torch.Generator().manual_seed(cfg.get("seed", 7))).tolist()
-        return DataLoader(dataset, batch_size=batch, sampler=order, num_workers=0, drop_last=drop)
+        return DataLoader(dataset, batch_size=batch, sampler=order, num_workers=0, drop_last=drop, collate_fn=collate)
     return DataLoader(dataset, batch_size=batch, shuffle=shuffle,
-                      num_workers=0, drop_last=drop)
+                      num_workers=0, drop_last=drop, collate_fn=collate)
 
 
 def dataset(manifest, split, mc, norm, cfg, paired, task="depth"):
+    if cfg.get("loss", {}).get("positive_mode") == "multipositive":
+        if not paired:
+            raise ValueError("Multi-positive training requires paired observations")
+        return MultiPositiveDataset(manifest, split, mc, norm, pairing=cfg.get("pairing"),
+                                    physics=cfg.get("loss", {}).get("physics"),
+                                    max_history_gap_s=cfg.get("max_history_gap_s", 0.25))
     return EpisodeDataset(manifest, split, mc, norm, paired=paired, task=task,
                           max_history_gap_s=cfg.get("max_history_gap_s", 0.25))
 
@@ -82,19 +92,31 @@ def pretrain(manifest_path, config_path, out, device="auto"):
     cfg = json.loads(Path(config_path).read_text(encoding="utf-8"))
     # Persist the effective rule so new checkpoints remain distinguishable from
     # the original paired-InfoNCE run, whose config did not contain this flag.
-    if cfg.get("loss", {}).get("positive_mode") == "paired":
+    multipositive = cfg.get("loss", {}).get("positive_mode") == "multipositive"
+    if cfg.get("loss", {}).get("positive_mode") in {"paired", "multipositive"}:
         cfg["loss"].setdefault("exclude_identical_inputs", True)
+    if multipositive:
+        cfg["pairing"] = asdict(PairingConfig(**cfg.get("pairing", {})))
+        cfg["loss"]["physics"] = asdict(PhysicsConfig(**cfg["loss"].get("physics", {})))
+        cfg["loss"].setdefault("physics_weight", 0.2)
+        cfg["loss"].setdefault("cross_reconstruction", False)
+        cfg["model"].setdefault("physics_heads", True)
+        cfg["model"].setdefault("projection_head", True)
+        if cfg["loss"]["cross_reconstruction"]:
+            raise ValueError("Multi-positive training replaces dense cross reconstruction")
+        if cfg["loss"]["physics_weight"] > 0 and not cfg["model"]["physics_heads"]:
+            raise ValueError("physics_weight > 0 requires model.physics_heads=true")
     seed_all(cfg.get("seed", 7))
     device = device_for(device)
     mc = ModelConfig(**cfg["model"])
     m = read_manifest(manifest_path)
     if (cfg.get("loss", {}).get("alignment", "infonce") == "infonce" and
-            cfg.get("loss", {}).get("positive_mode", "stimulus") != "paired"):
+            cfg.get("loss", {}).get("positive_mode", "stimulus") not in {"paired", "multipositive"}):
         for row in m["episodes"]:
             if row["split"].startswith("align") and load_episode(row["resolved_path"])["metadata"].get("stimulus_id_basis") == "session_group_only":
                 raise ValueError("Session groups are not stimulus labels; use loss.positive_mode=paired for recorded-pair InfoNCE")
     train_episodes = [load_episode(r["resolved_path"]) for r in m["episodes"] if r["split"] == "align_train"]
-    norm = Normalizer.fit(train_episodes)
+    norm = Normalizer.fit(train_episodes, simulation_bank=multipositive)
     loaders = {split: make_loader(dataset(m, split, mc, norm, cfg, True), cfg,
                                   split == "align_train", True) for split in ("align_train", "align_val")}
     model = TactSpace(mc).to(device)
@@ -126,7 +148,7 @@ def pretrain(manifest_path, config_path, out, device="auto"):
                             loss.backward()
                             nn.utils.clip_grad_norm_(model.parameters(), cfg.get("grad_clip", 1.0), error_if_nonfinite=True)
                             opt.step()
-                    size = len(batch["sim"])
+                    size = len(batch["real"])
                     count += size
                     for key, value in metrics.items():
                         totals[key] = totals.get(key, 0) + value.detach().item() * size
@@ -138,7 +160,8 @@ def pretrain(manifest_path, config_path, out, device="auto"):
                 row[split]["evaluated_windows"] = count
                 if not train:
                     row[split]["latent_std"] = {k: torch.cat(v).std(0, unbiased=False).mean().item() for k, v in zs.items()}
-                    row[split]["paired_cosine"] = (torch.cat(zs["real"]) * torch.cat(zs["sim"])).sum(-1).mean().item()
+                    if not multipositive:
+                        row[split]["paired_cosine"] = (torch.cat(zs["real"]) * torch.cat(zs["sim"])).sum(-1).mean().item()
                 monitor.epoch(split, row[split], epoch + 1)
             history.append(row)
             state = dict(stage="alignment", schema_version=SCHEMA_VERSION, model_config=asdict(mc), model=model.state_dict(),
