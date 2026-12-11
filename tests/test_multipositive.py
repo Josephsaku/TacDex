@@ -52,6 +52,7 @@ def test_rectangular_graph_deduplicates_shared_candidates_without_transitivity(c
     ds = candidate_data[-1]
     a, b = ds[0], ds[1]
     batch = collate_multipositive([a, b])
+    assert batch["physics_targets"]["real"]["centroid_valid"].dtype == torch.bool
     assert batch["real"].shape[0] == 2
     assert batch["sim"].shape[0] == 4  # {2,3,4}, {3,4,5}
     positive = torch.isfinite(batch["positive_log_weights"])

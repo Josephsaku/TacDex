@@ -80,7 +80,7 @@ def contact_targets(values, force, geometry, mask, domain, metadata, force_scale
     soft = 1 / (1 + np.exp(-np.clip((magnitude[mask] - threshold) / softness, -60, 60)))
     scale = np.asarray(force_scale, dtype=np.float64)
     return {"contact": np.float32(contact), "centroid": centroid.astype(np.float32),
-            "centroid_valid": np.bool_(valid_centroid), "activation": np.float32(soft.mean()),
+            "centroid_valid": bool(valid_centroid), "activation": np.float32(soft.mean()),
             "force": (force / scale).astype(np.float32), "force_scale": scale.astype(np.float32)}
 
 

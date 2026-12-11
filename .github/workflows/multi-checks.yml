@@ -29,4 +29,5 @@ jobs:
         env:
           OMP_NUM_THREADS: "2"
           MKL_NUM_THREADS: "2"
-        run: python -m pytest -q tests/test_infonce_pairs.py tests/test_multipositive.py
+        # The historical freezing test performs an optimizer step; omit it here.
+        run: python -m pytest -q tests -k "not cross_reconstruction_and_freezing"
